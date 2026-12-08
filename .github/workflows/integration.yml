@@ -18,7 +18,11 @@ on:
 
 env:
   ARCHIVE_NODE_API_REPO: o1-labs/Archive-Node-API
-  ARCHIVE_NODE_API_REF: main
+  # The server under test is the newest release of this version: 2 is the
+  # newest tag v2.y.z, and 2.1 the newest tag v2.1.z. It is the major of
+  # SCHEMA_VERSION: a server of the same major only adds features. Change it
+  # with a new schema major. The Schema Drift workflow still watches `main`.
+  ARCHIVE_NODE_API_VERSION: '2'
 
 jobs:
   integration:
@@ -45,11 +49,24 @@ jobs:
         with:
           path: sdk
 
+      - name: Find the newest Archive-Node-API release
+        id: server
+        run: |
+          ref="$(git ls-remote --tags --refs --sort=-v:refname \
+              "https://github.com/$ARCHIVE_NODE_API_REPO" "v$ARCHIVE_NODE_API_VERSION.*" \
+            | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          if [ -z "$ref" ]; then
+            echo "no release v$ARCHIVE_NODE_API_VERSION.* in $ARCHIVE_NODE_API_REPO" >&2
+            exit 1
+          fi
+          echo "Archive-Node-API $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Checkout Archive-Node-API
         uses: actions/checkout@v4
         with:
           repository: ${{ env.ARCHIVE_NODE_API_REPO }}
-          ref: ${{ env.ARCHIVE_NODE_API_REF }}
+          ref: ${{ steps.server.outputs.ref }}
           path: archive-node-api
 
       - uses: actions/setup-go@v5
